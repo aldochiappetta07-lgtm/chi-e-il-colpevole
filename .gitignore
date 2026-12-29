@@ -1,0 +1,8 @@
+# Lista segreta: non pubblicare su GitHub
+contenuti.csv
+contenuti*.sql
+.env
+.DS_Store
+
+# Librerie delle prove locali
+node_modules/
