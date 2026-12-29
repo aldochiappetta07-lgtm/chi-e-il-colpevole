@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const app = document.getElementById('app'), pannello = document.getElementById('pannello');
-  const { animali, regole, hot, categorie } = window.Dati;
+  const { animali, regole, hot, categorie, titoli = [] } = window.Dati;
 
   // Costruisce elementi. I testi passano sempre da nodi di testo, mai da HTML.
   function h(tag, attr, ...figli) {
@@ -214,19 +214,19 @@
   // ---- dentro la stanza ----
   function siediti(codice) {
     clearTimeout(timerAnteprima); codice = pulisci(codice);
-    posto = codice; stato = null; firma = ''; suspense = { turno: null, fino: 0 };
+    posto = codice; stato = null; firma = ''; primo = undefined; suspense = { turno: null, fino: 0 };
     memoria.ultimo = codice; memoria.salva(); indirizzo(codice);
     mostra('carico', h('p', { class: 'attesa' }, 'Entro nella stanza ' + codice + '…'), bottone('Torna al menu', esci, 'secondario'));
     Rete.segui(memoria.posti[codice].token, ricevi, inLinea);
     tieniAcceso();
   }
-  function esci() { Rete.lascia(); posto = stato = null; inLinea(true); menu(); }
+  function esci() { zitto(); Rete.lascia(); posto = stato = null; inLinea(true); menu(); }
   function inLinea(si) { document.getElementById('avviso-rete').hidden = si; }
 
   let suspense = { turno: null, fino: 0 }, timerSuspense, chiestoPin = false;
   function ricevi(s) {
     if (!s.ok) {
-      const c = posto; memoria.togli(c); Rete.lascia(); posto = stato = null; chiudi(); indirizzo(null);
+      const c = posto; zitto(); memoria.togli(c); Rete.lascia(); posto = stato = null; chiudi(); indirizzo(null);
       return mostra('fuori', h('h1', null, 'Non sei più nella stanza ' + c), h('p', null, s.messaggio),
         bottone('Entra di nuovo', () => entra(c), 'grande'), bottone('Torna al menu', menu, 'secondario'));
     }
@@ -236,12 +236,51 @@
     }
     // chi non è più host non tiene il vecchio PIN
     if (s.io && !s.io.host && memoria.posti[posto].pin) { delete memoria.posti[posto].pin; memoria.salva(); }
-    stato = s; ridisegna();
+    stato = s; ridisegna(); guardaPrimo();
     if (s.host && !s.host.ha_pin && !chiestoPin) {
       chiestoPin = true;
       Rete.insisti('nuovo_pin', { p_token: memoria.posti[posto].token })
         .then(r => { if (r.ok) { memoria.metti(posto, { pin: r.pin }); firma = ''; ridisegna(); } }).catch(() => {}).finally(() => { chiestoPin = false; });
     }
+  }
+
+  // ---- classifica degli shottini ----
+  // `primo` è undefined finché non si conosce la situazione: chi ricarica non rivede l'annuncio.
+  let primo, timerTesta;
+  function guardaPrimo() {
+    if (!stato.classifica) return;
+    const c = stato.classifica[0], ora = c && c.shottini > 0 ? c.id : null;
+    if (primo !== undefined && ora && ora !== primo) annuncia(`👑 ${chi(ora).nome} è in testa!`);
+    primo = ora;
+  }
+  const striscia = h('div', { id: 'in-testa', role: 'status' }); // sta sopra al gioco ma lascia passare i tocchi
+  document.body.append(striscia);
+  function annuncia(testo) {
+    striscia.replaceChildren(h('span', null, testo));
+    clearTimeout(timerTesta); timerTesta = setTimeout(zitto, 4500);
+  }
+  function zitto() { clearTimeout(timerTesta); striscia.replaceChildren(); }
+  function classifica() {
+    return stato.classifica && [h('h2', null, '🥃 Il più alcolizzato'), elencoShottini()];
+  }
+  function elencoShottini() {
+    const io = stato.io.id;
+    return [
+      h('ol', { class: 'elenco classifica' }, stato.classifica.map(({ id, shottini }, i) => h('li', { class: !i && shottini ? 'primo' : '' },
+        h('span', { class: 'persona' }, emoji(chi(id).animale), h('span', null, h('b', null, (!i && shottini ? '👑 ' : '') + chi(id).nome + (id === io ? ' (tu)' : '')),
+          h('small', null, titoli.filter(([n]) => shottini >= n).at(-1)?.[1]))),
+        h('span', { class: 'quanti', 'aria-label': shottini + ' shottini' }, String(shottini))))),
+      h('p', { class: 'nota' }, 'Contano anche quelli analcolici. Nessuno è obbligato a bere.')];
+  }
+  // Tendina: resta aperta o chiusa come l'ha lasciata chi guarda, anche quando arrivano novità.
+  let tendinaAperta = false;
+  function tendina() {
+    if (!stato.classifica) return null;
+    const c = stato.classifica[0], testa = c && c.shottini > 0 ? `👑 ${chi(c.id).nome} · ${c.shottini}` : 'Ancora tutti sobri';
+    return h('div', { class: 'tendina' },
+      h('button', { type: 'button', class: 'tendina-testa', 'aria-expanded': String(tendinaAperta), onclick: () => { tendinaAperta = !tendinaAperta; firma = ''; ridisegna(); } },
+        h('b', null, '🥃 Il più alcolizzato'), h('span', { class: 'tendina-primo' }, testa), h('span', { class: 'freccia', 'aria-hidden': 'true' }, tendinaAperta ? '▴' : '▾')),
+      tendinaAperta && h('div', { class: 'tendina-corpo' }, elencoShottini()));
   }
 
   function ridisegna() {
@@ -319,6 +358,7 @@
     apri('Opzioni', stato.adulti && voce('Gioco senza alcol', 'Lo sai solo tu: gli altri vedono solo che hai scelto di bere.', 'no_alcol', 'p_no_alcol'),
       stato.adulti && voce('Niente prove hot per me', 'Lo sai solo tu.', 'no_hot', 'p_no_hot'),
       bottone('Colori e suoni', aspetto, ''),
+      stato.classifica && bottone('🥃 Il più alcolizzato', () => apri('🥃 Il più alcolizzato', elencoShottini()), ''),
       bottone('Invita qualcuno', () => apri('Invita', invitoNodi()), ''),
       bottone('Torna al menu (il posto resta tuo)', () => { chiudi(); esci(); }, 'secondario'));
   }
@@ -422,7 +462,7 @@
   function disegna(sospeso) {
     const s = stato;
     if (s.attesa_rientro) return ['rientro', h('h1', null, 'Richiesta inviata'), h('p', { class: 'attesa' }, 'Chiedi all\'host di approvare il tuo rientro dal suo telefono.'), bottone('Annulla', () => { memoria.togli(posto); esci(); }, 'secondario')];
-    const io = s.io, H = io.host, sopra = [barra(), H && richiesteHost()];
+    const io = s.io, H = io.host, sopra = [barra(), tendina(), H && richiesteHost()];
 
     if (s.stato === 'attesa') return ['sala', sopra, h('h1', null, 'Sala d\'attesa'), invitoNodi(),
       H && inRivelazione() && h('div', { class: 'riquadro pin' }, h('p', null, 'PIN di recupero: ', h('b', { class: 'numero-pin' }, memoria.posti[posto].pin)),
@@ -432,7 +472,7 @@
       H ? [tasto('Inizia la partita', 'avvia', {}, 'grande', s.giocatori.length < 3), s.giocatori.length < 3 && h('p', { class: 'nota' }, 'Servono almeno 3 giocatori.')]
         : h('p', { class: 'attesa' }, 'Aspetta: l\'host sta per iniziare.')];
 
-    if (s.stato === 'finita') return ['finita', h('h1', null, 'Partita finita'), h('p', null, 'Grazie per aver giocato!'),
+    if (s.stato === 'finita') return ['finita', h('h1', null, 'Partita finita'), h('p', null, 'Grazie per aver giocato!'), classifica(),
       H && [bottone('Chiudi la stanza', confermaChiusura, '', { disabled: occupato }), h('p', { class: 'nota' }, 'Se non la chiudi, si cancella da sola dopo due giorni.')], bottone('Torna al menu', esci, 'secondario')];
     if (!io.gioca) {
       const a = H && !sospeso && avanti(); // un host appena entrato non vota, ma deve poter mandare avanti il turno
@@ -488,7 +528,7 @@
       storia: () => [h('p', { class: 'istruzione' }, mio ? 'Tocca a te' : c.nome + ' racconta'), h('p', { class: 'domanda' }, 'Racconta la tua storia divertente')],
       sfida: () => [h('p', { class: 'istruzione' }, c.nome + ' accetta la sfida'), h('p', { class: 'domanda' }, s.prova)],
       scomoda: () => [h('p', { class: 'istruzione' }, c.nome + ' risponde alla domanda'), h('p', { class: 'domanda' }, s.prova)],
-      bere: () => [h('p', { class: 'domanda' }, c.nome + ' ha scelto di bere'), mio && h('p', { class: 'riquadro' }, s.alcolica ? 'Per te: due shottini.' : 'Per te: due shottini analcolici.')],
+      bere: () => [h('p', { class: 'domanda' }, c.nome + ' ha scelto di bere'), s.classifica && h('p', { class: 'piu-due' }, '🥃 +2 shottini'), mio && h('p', { class: 'riquadro' }, s.alcolica ? 'Per te: due shottini.' : 'Per te: due shottini analcolici.')],
       passo: () => h('p', { class: 'domanda' }, c.nome + ' dice: Passo')
     };
     return ['fine', sopra, h('div', { class: 'centro' }, h('div', { class: 'gigante' }, emoji(c.animale))), esiti[s.esito](),

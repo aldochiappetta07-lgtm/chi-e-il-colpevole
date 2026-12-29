@@ -16,6 +16,8 @@ window.Dati = {
     null, // dipende dalla stanza: con o senza alcol
     'Si può sempre dire «Passo». Chi beve non guida.'
   ],
+  // titolo in classifica: vale l'ultimo raggiunto
+  titoli: [[0, 'Santo subito'], [2, 'Sta scaldando i motori'], [4, 'Comincia a ballare'], [6, 'Parla con le piante'], [8, 'Vuole bene a tutti'], [10, 'Leggenda di Capodanno']],
   hot: { spento: 'Spento', ogni_tanto: 'Ogni tanto', spesso: 'Spesso' },
   categorie: { sfida: 'Sfida', scomoda: 'Domanda scomoda', storia: 'Storia divertente', domanda: 'Domande' }
 };

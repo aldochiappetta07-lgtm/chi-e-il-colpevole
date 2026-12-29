@@ -98,6 +98,18 @@ h3 { margin: 6px 0 -4px; font-size: 1rem; color: var(--tenue); font-weight: 650;
 .gestione li { gap: 8px; padding: 4px 0; }
 .gestione .azioni { display: flex; flex: none; }
 .gestione .btn { padding: 8px; }
+#in-testa { position: fixed; z-index: 6; top: calc(72px + env(safe-area-inset-top)); left: 16px; right: 16px; text-align: center; pointer-events: none; }
+#in-testa span { display: inline-block; padding: 12px 20px; border-radius: 999px; background: var(--accento-chiaro); color: var(--su-accento); font-size: 1.15rem; font-weight: 750; box-shadow: 0 6px 24px rgba(0,0,0,.6); animation: spunta .35s ease-out; }
+@keyframes spunta { from { opacity: 0; transform: translateY(-16px); } }
+.tendina { border: 1px solid #5c5249; border-radius: 12px; overflow: hidden; }
+.tendina-testa { width: 100%; min-height: 48px; padding: 8px 14px; display: flex; align-items: center; gap: 10px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; touch-action: manipulation; }
+.tendina-testa b { flex: none; }
+.tendina-primo { flex: 1; min-width: 0; text-align: right; color: var(--tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tendina-corpo { padding: 0 14px 12px; }
+.piu-due { text-align: center; font-size: 1.4rem; font-weight: 750; color: var(--accento-chiaro); }
+.classifica li { min-height: 58px; gap: 12px; }
+.classifica small { display: block; }
+.classifica .quanti { font-size: 1.3rem; font-weight: 700; }
 .temi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .tema { min-height: 84px; padding: 10px 6px; display: grid; gap: 8px; justify-items: center; align-content: center; border: 1px solid #5c5249; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 650; touch-action: manipulation; }
 .campione { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(var(--accento-chiaro), var(--accento-scuro)); }
