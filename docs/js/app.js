@@ -43,14 +43,15 @@
     const c = e && e.codice;
     messaggio(c === 'PGRST202' || c === '42883' ? 'Il database non è pronto: esegui supabase.sql in Supabase.' : 'Connessione assente: riprova tra un attimo.');
   }
-  let primaDelPannello;
+  let primaDelPannello, cambioPannello = 0, vivo = null, firmaVivo = '';
   function apri(titolo, ...contenuto) {
-    primaDelPannello = document.activeElement;
+    if (pannello.hidden) primaDelPannello = document.activeElement;
+    vivo = null; cambioPannello = Date.now();
     pannello.replaceChildren(h('div', { class: 'foglio', role: 'dialog', 'aria-modal': 'true', 'aria-label': titolo },
       h('h2', null, titolo), contenuto, bottone('Chiudi', chiudi, 'secondario')));
     pannello.hidden = false; pannello.querySelector('.foglio .btn').focus({ preventScroll: true });
   }
-  function chiudi() { pannello.hidden = true; pannello.replaceChildren(); if (primaDelPannello && primaDelPannello.isConnected) primaDelPannello.focus({ preventScroll: true }); }
+  function chiudi() { vivo = null; pannello.hidden = true; pannello.replaceChildren(); if (primaDelPannello && primaDelPannello.isConnected) primaDelPannello.focus({ preventScroll: true }); }
   pannello.addEventListener('click', e => { if (e.target === pannello) chiudi(); });
   addEventListener('keydown', e => { if (e.key === 'Escape' && !pannello.hidden) chiudi(); });
 
@@ -69,7 +70,7 @@
     app.replaceChildren(...nodi.flat(9).filter(Boolean));
   }
   // Se la schermata cambia sotto il dito, il secondo tocco non deve premere altro.
-  document.addEventListener('click', e => { if (Date.now() - cambioSchermata < 350 && app.contains(e.target)) { e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('click', e => { if ((Date.now() - cambioSchermata < 350 && app.contains(e.target)) || (Date.now() - cambioPannello < 350 && pannello.contains(e.target))) { e.stopPropagation(); e.preventDefault(); } }, true);
   // Non si ridisegna mentre qualcuno sta premendo: il tocco andrebbe perso.
   addEventListener('pointerdown', () => { ditoGiu = true; });
   const ditoSu = () => setTimeout(() => { ditoGiu = false; if (rimandato) { const f = rimandato; rimandato = null; f(); } }, 60);
@@ -93,7 +94,17 @@
       u && memoria.posti[u] && bottone('Torna nella stanza ' + u, () => siediti(u), 'grande'),
       bottone('Crea la partita', crea, u ? '' : 'grande', { disabled: !Rete.pronta }),
       bottone('Entra con il codice', () => entra(''), '', { disabled: !Rete.pronta }),
-      bottone('Come si gioca?', mostraRegole, 'secondario'));
+      bottone('Come si gioca?', mostraRegole, 'secondario'), bottone('Colori e suoni', aspetto, 'secondario'));
+  }
+
+  // Tema, suoni e vibrazione: valgono solo su questo telefono.
+  function aspetto() {
+    const { temi, gusti, imposta, suona, vibra } = Effetti;
+    const tasti = Object.entries(temi).map(([k, [nome]]) => h('button', { type: 'button', class: 'tema', 'data-tema': k, 'aria-pressed': String(gusti.tema === k),
+      onclick: () => { imposta('tema', k); for (const t of tasti) t.setAttribute('aria-pressed', String(t.dataset.tema === k)); } }, h('span', { class: 'campione', 'aria-hidden': 'true' }), nome));
+    const spunta = (nome, testo) => h('label', { class: 'spunta' }, h('input', { type: 'checkbox', id: nome, checked: gusti[nome], onchange: e => { imposta(nome, e.target.checked); if (e.target.checked) setTimeout(() => suona('esito'), 150); } }), h('span', null, testo));
+    apri('Colori e suoni', h('p', { class: 'nota' }, 'Cambiano solo sul tuo telefono.'), h('div', { class: 'temi', role: 'group', 'aria-label': 'Scegli il colore' }, tasti),
+      spunta('suoni', 'Suoni'), vibra && spunta('vibrazione', 'Vibrazione'));
   }
 
   // Nome e animale, comuni a chi crea e a chi entra.
@@ -101,9 +112,18 @@
     const nome = h('input', { id: 'nome', maxlength: 16, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'done', placeholder: 'Il tuo nome', oninput: () => { errore.textContent = ''; } });
     let scelto = null, presi = new Set();
     const griglia = h('div', { class: 'animali', role: 'group', 'aria-label': 'Scegli il tuo animale' });
-    const disegna = () => griglia.replaceChildren(...Object.entries(animali).map(([k, [e, n]]) =>
-      h('button', { type: 'button', class: 'animale', 'data-animale': k, 'aria-pressed': String(scelto === k), 'aria-label': n + (presi.has(k) ? ', già preso' : ''), disabled: presi.has(k),
-        onclick: () => { scelto = k; errore.textContent = ''; disegna(); } }, h('span', { 'aria-hidden': 'true' }, e), h('small', null, presi.has(k) ? 'preso' : n))));
+    // I pulsanti restano sempre gli stessi: ricrearli farebbe perdere il tocco di chi sta scegliendo.
+    const tasti = Object.entries(animali).map(([k, [e, n]]) => {
+      const nota = h('small', null, n);
+      return { k, n, nota, b: h('button', { type: 'button', class: 'animale', 'data-animale': k, onclick: () => { scelto = k; errore.textContent = ''; disegna(); } }, h('span', { 'aria-hidden': 'true' }, e), nota) };
+    });
+    const disegna = () => {
+      for (const { k, n, nota, b } of tasti) {
+        const preso = presi.has(k);
+        b.disabled = preso; b.setAttribute('aria-pressed', String(scelto === k)); b.setAttribute('aria-label', n + (preso ? ', già preso' : '')); nota.textContent = preso ? 'preso' : n;
+      }
+    };
+    griglia.append(...tasti.map(t => t.b));
     disegna();
     return {
       nodi: [h('label', { for: 'nome' }, 'Il tuo nome'), nome, h('p', { class: 'etichetta' }, 'Scegli il tuo animale'), griglia],
@@ -214,6 +234,8 @@
       const durata = s.risultato.sorte ? 5000 : 3000;
       suspense = { turno: s.turno, fino: Date.now() + durata - s.verdetto_ms };
     }
+    // chi non è più host non tiene il vecchio PIN
+    if (s.io && !s.io.host && memoria.posti[posto].pin) { delete memoria.posti[posto].pin; memoria.salva(); }
     stato = s; ridisegna();
     if (s.host && !s.host.ha_pin && !chiestoPin) {
       chiestoPin = true;
@@ -232,21 +254,39 @@
     const f = JSON.stringify([visibile, attesa > 0, votoInCorso, occupato, inRivelazione()]);
     if (f === firma) return;
     firma = f;
-    const [nome, ...nodi] = disegna(attesa > 0);
+    const [nome, ...nodi] = disegna(attesa > 0), prima = schermata;
     mostra(nome, nodi);
+    if (vivo) vivo();
+    festeggia(prima, nome);
+  }
+
+  // Suoni e coriandoli partono quando si passa a un momento nuovo, mai ricaricando la pagina.
+  let avvisoTutti = '';
+  function festeggia(prima, nome) {
+    const s = stato, v = s.voto, k = s.turno + s.fase;
+    if (s.io && s.io.host && v && v.votati >= v.totale) { if (avvisoTutti !== k && prima === nome) Effetti.suona('tutti'); avvisoTutti = k; }
+    else if (avvisoTutti === k) avvisoTutti = '';
+    if (prima === nome || prima === 'carico') return;
+    const fatta = nome === 'fine' && ['storia', 'sfida', 'scomoda'].includes(s.esito);
+    if (nome === 'leggi') Effetti.suona('turno');
+    else if (nome.startsWith('vota-')) Effetti.suona('voto');
+    else if (nome === 'suspense') Effetti.suona('suspense');
+    else if (nome === 'scelta' || nome === 'finita') { Effetti.suona('verdetto'); Effetti.coriandoli(110); }
+    else if (fatta) { Effetti.suona('esito'); Effetti.coriandoli(45); }
   }
   const inRivelazione = () => memoria.posti[posto] && memoria.posti[posto].pin;
 
   // Manda un'azione, blocca i pulsanti finché il server risponde, poi rilegge lo stato.
   let occupato = false, votoInCorso = null;
   async function azione(nome, args) {
-    if (occupato) return;
-    occupato = true; ridisegna();
+    if (occupato) return null;
+    let r = null; occupato = true; ridisegna();
     try {
-      const r = await Rete.insisti(nome, { p_token: memoria.posti[posto].token, ...args });
+      r = await Rete.insisti(nome, { p_token: memoria.posti[posto].token, ...args });
       if (!r.ok) messaggio(r.messaggio);
     } catch (e) { guasto(e); }
     occupato = false; ridisegna(); Rete.aggiorna('azione');
+    return r;
   }
   async function vota(id) {
     if (votoInCorso) return;
@@ -263,8 +303,9 @@
   const tasto = (testo, nome, args, classe = 'grande', bloccato) => bottone(testo, () => azione(nome, args), classe, { disabled: occupato || bloccato });
 
   function barra() {
-    return h('div', { class: 'barra' }, h('span', null, `Stanza ${stato.codice}` + (stato.turno ? ` · turno ${stato.turno}` : '')),
-      h('span', null, bottone('Regole', mostraRegole, 'piccolo'), bottone('Opzioni', opzioni, 'piccolo')));
+    const H = stato.io.host;
+    return h('div', { class: 'barra' }, h('span', null, (H ? '' : 'Stanza ') + stato.codice + (stato.turno ? ` · turno ${stato.turno}` : '')),
+      h('span', null, H && bottone('Host', comandi, 'piccolo comando', { 'aria-label': 'Comandi dell\'host' }), bottone('Regole', mostraRegole, 'piccolo'), bottone('Opzioni', opzioni, 'piccolo')));
   }
 
   function opzioni() {
@@ -277,8 +318,86 @@
     } }), h('span', null, testo, h('small', null, nota)));
     apri('Opzioni', stato.adulti && voce('Gioco senza alcol', 'Lo sai solo tu: gli altri vedono solo che hai scelto di bere.', 'no_alcol', 'p_no_alcol'),
       stato.adulti && voce('Niente prove hot per me', 'Lo sai solo tu.', 'no_hot', 'p_no_hot'),
+      bottone('Colori e suoni', aspetto, ''),
       bottone('Invita qualcuno', () => apri('Invita', invitoNodi()), ''),
       bottone('Torna al menu (il posto resta tuo)', () => { chiudi(); esci(); }, 'secondario'));
+  }
+
+  // ---- comandi dell'host: il database ricontrolla sempre chi li manda ----
+  const inSuspense = () => stato.fase === 'scelta' && suspense.fino > Date.now();
+
+  // Ogni comando porta turno e fase: se intanto sono cambiati, il database lo ignora.
+  async function comanda(nome, args, fatto) {
+    chiudi();
+    const r = await azione(nome, args);
+    if (r && r.ok) { if (r.ignorato) messaggio('Nel frattempo era già cambiato: non è successo nulla.'); else if (fatto) messaggio(fatto); }
+    return r;
+  }
+  const conferma = (titolo, testo, si, fn) => apri(titolo, h('p', null, testo), bottone(si, fn, 'pericolo'), bottone('Annulla', comandi, ''));
+
+  // Il passo successivo del turno, per ogni fase in cui tocca all'host.
+  function avanti() {
+    const s = stato, qui = { p_turno: s.turno, p_fase: s.fase };
+    if (s.fase === 'lettura') return !s.host.da_rimescolare && ['Domanda letta, apri il voto', 'ho_letto', { p_turno: s.turno }];
+    if (s.voto) return s.voto.votati > 0 && ['Chiudi la votazione', 'chiudi_voto', qui];
+    return s.fase === 'fine' && ['Prossima domanda', 'prossima', { p_turno: s.turno }];
+  }
+
+  function comandi() {
+    const s = stato;
+    if (!s || !s.host) return chiudi();
+    const gioco = s.stato === 'gioco', sospeso = inSuspense(), io = s.io;
+    const f = JSON.stringify([s.stato, s.turno, s.fase, s.lettore_id, s.colpevole, s.giocatori, s.host, occupato, sospeso, !!(s.voto && s.voto.votati)]);
+    const aperto = vivo === comandi, vecchio = pannello.querySelector('.foglio');
+    if (aperto && f === firmaVivo) return;
+    const alto = aperto ? vecchio.scrollTop : 0, tasti = () => [...pannello.querySelectorAll('button, select')], fuoco = aperto ? tasti().indexOf(document.activeElement) : -1;
+    const quando = cambioPannello;
+
+    const qui = { p_turno: s.turno, p_fase: s.fase }, a = gioco && !sospeso && avanti();
+    const fermo = !gioco || sospeso ? null : s.fase === 'lettura' ? chi(s.lettore_id) : ['scelta', 'prova'].includes(s.fase) ? s.colpevole : null;
+    const voce = (testo, fn, classe = '', spento) => bottone(testo, fn, classe, { disabled: occupato || spento });
+    const turno = gioco && !sospeso && [h('h3', null, 'Turno in corso'),
+      a && voce(a[0], () => comanda(a[1], a[2])),
+      fermo && voce(s.fase === 'lettura' ? `${fermo.nome} non risponde: fai leggere un altro` : `${fermo.nome} non risponde: vale «Passo»`, () => comanda('salta_giocatore', { ...qui, p_giocatore: fermo.id })),
+      voce('Salta questa domanda', () => comanda('salta_domanda', qui), 'secondario')];
+
+    const altri = s.giocatori.filter(g => g.id !== io.id);
+    const persone = [h('h3', null, 'Giocatori'), altri.length ? h('ul', { class: 'elenco gestione' }, altri.map(g => h('li', { class: g.collegato ? '' : 'via' },
+      h('span', null, persona(g), !g.collegato && h('small', null, 'scollegato')),
+      h('span', { class: 'azioni' },
+        bottone('Fai host', () => conferma(`Dare il comando a ${g.nome}?`, `${g.nome} diventa l'host e tu giochi come gli altri. Il tuo PIN di recupero non vale più.`, 'Sì, dai il comando',
+          () => comanda('passa_comando', { p_giocatore: g.id }, `Ora l'host è ${g.nome}.`)), 'piccolo', { disabled: occupato || !g.collegato, 'aria-label': 'Dai il comando a ' + g.nome }),
+        bottone('Togli', () => conferma(`Togliere ${g.nome}?`, `${g.nome} esce dalla stanza e i voti che ha dato o ricevuto in questo turno si annullano.`, `Sì, togli ${g.nome}`,
+          () => comanda('rimuovi', { p_giocatore: g.id }, `${g.nome} non è più nella stanza.`)), 'piccolo rosso', { disabled: occupato, 'aria-label': 'Togli ' + g.nome })))))
+      : h('p', { class: 'nota' }, 'Per ora ci sei solo tu.')];
+
+    const livello = s.adulti && s.stato !== 'finita' && h('select', { id: 'hot-partita', disabled: occupato, onchange: async e => { const v = e.target.value; const r = await azione('imposta_hot', { p_hot: v }); if (r && r.ok) messaggio('Domande e prove hot: ' + hot[v] + '.'); else if (vivo === comandi) { firmaVivo = ''; comandi(); } } },
+      Object.entries(hot).map(([k, v]) => h('option', { value: k }, v)));
+    if (livello) livello.value = s.host.hot;
+
+    apri('Comandi dell\'host', turno, persone, livello && [h('label', { for: 'hot-partita' }, 'Domande e prove hot'), livello],
+      h('h3', null, 'Stanza'),
+      inRivelazione() && voce('Mostra il PIN di recupero', () => apri('PIN di recupero', h('p', { class: 'codice numero-pin' }, inRivelazione()), h('p', { class: 'nota' }, 'Serve a riprendere il comando da un altro telefono. Non mostrarlo agli altri.')), 'secondario'),
+      gioco && voce('Termina la partita', () => conferma('Terminare la partita?', 'La partita finisce per tutti e non si può riprendere.', 'Sì, termina', () => comanda('termina', {})), 'secondario'),
+      voce('Chiudi la stanza', confermaChiusura, 'secondario'));
+    vivo = comandi; firmaVivo = f;
+    if (aperto) { // si aggiorna da solo: resta dov'era
+      cambioPannello = quando; pannello.querySelector('.foglio').scrollTop = alto;
+      if (fuoco >= 0 && tasti()[fuoco]) tasti()[fuoco].focus({ preventScroll: true });
+    }
+  }
+  const confermaChiusura = () => conferma('Chiudere la stanza?', 'Escono tutti e la stanza viene cancellata per sempre.', 'Sì, chiudi la stanza', chiudiStanza);
+  async function chiudiStanza() {
+    chiudi();
+    if (occupato) return;
+    const c = posto; occupato = true; ridisegna();
+    let r = null;
+    try { r = await Rete.insisti('chiudi_stanza', { p_token: memoria.posti[c].token }); } catch (e) { guasto(e); }
+    occupato = false;
+    // NON_VALIDO: era già stata chiusa da un tentativo di cui si è persa la risposta
+    if (r && (r.ok || r.errore === 'NON_VALIDO')) { memoria.togli(c); esci(); return messaggio('Stanza chiusa.'); }
+    if (r) messaggio(r.messaggio);
+    ridisegna();
   }
 
   function qr(testo) {
@@ -313,8 +432,13 @@
       H ? [tasto('Inizia la partita', 'avvia', {}, 'grande', s.giocatori.length < 3), s.giocatori.length < 3 && h('p', { class: 'nota' }, 'Servono almeno 3 giocatori.')]
         : h('p', { class: 'attesa' }, 'Aspetta: l\'host sta per iniziare.')];
 
-    if (s.stato === 'finita') return ['finita', h('h1', null, 'Partita finita'), h('p', null, 'Grazie per aver giocato!'), bottone('Torna al menu', esci, 'secondario')];
-    if (!io.gioca) return ['aspetta', sopra, h('h1', null, 'Sei dentro!'), h('p', { class: 'attesa' }, 'Giochi dal prossimo turno. Intanto ascolta gli altri.')];
+    if (s.stato === 'finita') return ['finita', h('h1', null, 'Partita finita'), h('p', null, 'Grazie per aver giocato!'),
+      H && [bottone('Chiudi la stanza', confermaChiusura, '', { disabled: occupato }), h('p', { class: 'nota' }, 'Se non la chiudi, si cancella da sola dopo due giorni.')], bottone('Torna al menu', esci, 'secondario')];
+    if (!io.gioca) {
+      const a = H && !sospeso && avanti(); // un host appena entrato non vota, ma deve poter mandare avanti il turno
+      return ['aspetta', sopra, h('h1', null, 'Sei dentro!'), h('p', { class: 'attesa' }, 'Giochi dal prossimo turno. Intanto ascolta gli altri.'),
+        s.voto && h('p', { class: 'conta', role: 'status' }, `Hanno votato ${s.voto.votati} su ${s.voto.totale}`), a && tasto(...a)];
+    }
 
     const salta = H && tasto('Salta questa domanda', 'salta_domanda', { p_turno: s.turno, p_fase: s.fase }, 'secondario');
 

@@ -18,8 +18,20 @@
 <meta property="og:title" content="Chi è il colpevole?">
 <meta property="og:description" content="Il gioco di Capodanno creato da Elisa e Martina. Entra nella stanza e scopri chi è il colpevole.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preload" as="image" href="assets/copertina.webp" type="image/webp">
-<link rel="stylesheet" href="css/stile.css">
+<link rel="icon" href="assets/icona.svg" type="image/svg+xml">
+<script>
+// La copertina si scarica subito, tranne quando si torna dritti nella propria stanza.
+(function () {
+  try {
+    var c = (new URLSearchParams(location.search).get('stanza') || '').toUpperCase();
+    if (c && (localStorage.getItem('colpevole') || '').indexOf('"' + c + '"') >= 0) return;
+  } catch (e) { return; }
+  var l = document.createElement('link');
+  l.rel = 'preload'; l.as = 'image'; l.type = 'image/webp'; l.href = 'assets/copertina.webp';
+  document.head.appendChild(l);
+})();
+</script>
+<link rel="stylesheet" href="css/stile.css?v=2">
 </head>
 <body>
 <div id="avviso-rete" role="status" hidden>Riconnessione…</div>
@@ -29,8 +41,9 @@
 <script src="config.js"></script>
 <script src="lib/supabase.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="js/dati.js"></script>
-<script src="js/rete.js"></script>
-<script src="js/app.js"></script>
+<script src="js/dati.js?v=2"></script>
+<script src="js/effetti.js?v=2"></script>
+<script src="js/rete.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>

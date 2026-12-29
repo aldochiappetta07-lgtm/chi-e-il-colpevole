@@ -6,3 +6,6 @@ contenuti*.sql
 
 # Librerie delle prove locali
 node_modules/
+
+# Appunti interni
+prompt-chi-e-il-colpevole.md
