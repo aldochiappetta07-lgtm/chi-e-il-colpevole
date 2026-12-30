@@ -35,6 +35,7 @@ window.Effetti = (() => {
     tutti: [() => { nota(784, 0, 0.18); nota(784, 0.2, 0.18); nota(1047, 0.4, 0.4); }, [60, 50, 60, 50, 60]],
     suspense: [() => { for (let i = 0; i < 9; i++) nota(i % 2 ? 98 : 110, i * 0.3, 0.22, 0.16, 'sine'); }, [30]],
     verdetto: [() => [392, 523, 659, 784, 1047].forEach((f, i) => nota(f, i * 0.11, i === 4 ? 0.9 : 0.25)), [220]],
+    conto: [() => nota(880, 0, 0.16), [40]],
     esito: [() => { nota(659, 0, 0.2); nota(880, 0.13, 0.35); }, [50]]
   };
   function suona(nome) {
@@ -46,7 +47,7 @@ window.Effetti = (() => {
 
   // ---- coriandoli: leggeri, sopra a tutto ma mai toccabili ----
   let ferma = null;
-  function coriandoli(quanti = 90) {
+  function coriandoli(quanti = 90, sopraTutto = false) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState !== 'visible') return;
     if (ferma) ferma();
     const tela = document.createElement('canvas'), c = tela.getContext('2d');
@@ -54,7 +55,7 @@ window.Effetti = (() => {
     const L = innerWidth, A = innerHeight, k = Math.min(devicePixelRatio || 1, 2), caso = (a, b) => a + Math.random() * (b - a);
     const stile = getComputedStyle(document.documentElement);
     const colori = ['#f9d28d', '#e8b76d', '#c89349', '#fff3d6', stile.getPropertyValue('--accento').trim(), stile.getPropertyValue('--accento-chiaro').trim()];
-    tela.id = 'coriandoli'; tela.setAttribute('aria-hidden', 'true'); tela.width = L * k; tela.height = A * k; c.scale(k, k);
+    tela.id = 'coriandoli'; if (sopraTutto) tela.className = 'sopra'; tela.setAttribute('aria-hidden', 'true'); tela.width = L * k; tela.height = A * k; c.scale(k, k);
     const pezzi = Array.from({ length: quanti }, (_, i) => ({ x: caso(0, L), y: caso(-A * 0.6, -10), vx: caso(-25, 25), vy: caso(150, 300), l: caso(5, 10), h: caso(3, 6), giro: caso(0, 6), vg: caso(-6, 6), fase: caso(0, 6), colore: colori[i % colori.length] }));
     document.body.append(tela);
     const inizio = performance.now(); let prima = inizio, id = 0;

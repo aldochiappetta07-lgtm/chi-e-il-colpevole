@@ -114,6 +114,12 @@ h3 { margin: 6px 0 -4px; font-size: 1rem; color: var(--tenue); font-weight: 650;
 .tema { min-height: 84px; padding: 10px 6px; display: grid; gap: 8px; justify-items: center; align-content: center; border: 1px solid #5c5249; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 650; touch-action: manipulation; }
 .campione { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(var(--accento-chiaro), var(--accento-scuro)); }
 #coriandoli { position: fixed; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; }
+#coriandoli.sopra { z-index: 21; }
+#brindisi { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: var(--fondo); color: var(--accento-chiaro); text-align: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+#brindisi p { font-family: Didot, "Bodoni 72", "Playfair Display", Georgia, "Noto Serif", serif; line-height: 1; animation: conta .4s ease-out; }
+#brindisi .numero { font-size: min(62vw, 50vh); }
+#brindisi .auguri { font-size: min(17vw, 7rem); }
+@keyframes conta { from { opacity: 0; transform: scale(1.35); } }
 .battito { animation: battito .8s ease-in-out infinite alternate; }
 @keyframes battito { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

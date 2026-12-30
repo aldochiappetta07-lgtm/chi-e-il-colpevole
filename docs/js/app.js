@@ -217,26 +217,55 @@
     posto = codice; stato = null; firma = ''; primo = undefined; suspense = { turno: null, fino: 0 };
     memoria.ultimo = codice; memoria.salva(); indirizzo(codice);
     mostra('carico', h('p', { class: 'attesa' }, 'Entro nella stanza ' + codice + '…'), bottone('Torna al menu', esci, 'secondario'));
+    senza.riprendi(); // se la pagina è stata ricaricata durante la partita senza internet
     Rete.segui(memoria.posti[codice].token, ricevi, inLinea);
     tieniAcceso();
   }
-  function esci() { zitto(); Rete.lascia(); posto = stato = null; inLinea(true); menu(); }
-  function inLinea(si) { document.getElementById('avviso-rete').hidden = si; }
+  function esci() { Brindisi.chiudi(); senza.ferma(); zitto(); Rete.lascia(); posto = stato = null; inLinea(true); menu(); }
+  let reteOk = true;
+  function inLinea(si) {
+    const avviso = document.getElementById('avviso-rete');
+    avviso.hidden = si || senza.attiva();
+    avviso.textContent = !si && stato && stato.host && haScorta() ? 'Riconnessione… Se non torna: Host → Continua senza internet' : 'Riconnessione…';
+    if (reteOk === si) return;
+    reteOk = si; if (senza.attiva()) senza.disegna(); else ridisegna();
+  }
+
+  // ---- partita senza internet, dal telefono dell'host ----
+  const haScorta = () => !!(memoria.posti[posto] && memoria.posti[posto].scorta);
+  const senza = Emergenza({ h, bottone, emoji, mostra, categorie, regole: mostraRegole, posto: () => memoria.posti[posto], salva: () => memoria.salva(),
+    inLinea: () => reteOk, ditoGiu: () => ditoGiu, rimanda: f => { rimandato = f; },
+    uscita() { inLinea(reteOk); if (!stato) return siediti(posto); firma = ''; ridisegna(); } });
+  // Appena la partita è in corso l'host mette da parte la scorta; se non riesce riprova dopo mezzo minuto.
+  let scortaDopo = 0;
+  function prendiScorta(s) {
+    if (!s.host || s.stato !== 'gioco' || haScorta() || Date.now() < scortaDopo) return;
+    const c = posto; scortaDopo = Date.now() + 30000;
+    Rete.chiama('scorta', { p_token: memoria.posti[c].token }).then(r => {
+      if (!r.ok || !r.scorta.length || !memoria.posti[c]) return;
+      memoria.posti[c].scorta = { voci: r.scorta, usate: [] }; memoria.salva(); ridisegna();
+    }).catch(() => {});
+  }
 
   let suspense = { turno: null, fino: 0 }, timerSuspense, chiestoPin = false;
   function ricevi(s) {
     if (!s.ok) {
-      const c = posto; zitto(); memoria.togli(c); Rete.lascia(); posto = stato = null; chiudi(); indirizzo(null);
+      const c = posto; Brindisi.chiudi(); senza.ferma(); zitto(); memoria.togli(c); Rete.lascia(); posto = stato = null; chiudi(); indirizzo(null);
       return mostra('fuori', h('h1', null, 'Non sei più nella stanza ' + c), h('p', null, s.messaggio),
         bottone('Entra di nuovo', () => entra(c), 'grande'), bottone('Torna al menu', menu, 'secondario'));
     }
+    brinda(s);
     if (s.fase === 'scelta' && suspense.turno !== s.turno) {
       const durata = s.risultato.sorte ? 5000 : 3000;
       suspense = { turno: s.turno, fino: Date.now() + durata - s.verdetto_ms };
     }
     // chi non è più host non tiene il vecchio PIN
     if (s.io && !s.io.host && memoria.posti[posto].pin) { delete memoria.posti[posto].pin; memoria.salva(); }
-    stato = s; ridisegna(); guardaPrimo();
+    if (s.io && !s.io.host && (haScorta() || senza.attiva())) {
+      if (senza.attiva()) { senza.ferma(); firma = ''; messaggio('Ora l\'host è un altro: si torna alla partita online.'); }
+      delete memoria.posti[posto].scorta; delete memoria.posti[posto].senza; memoria.salva();
+    }
+    stato = s; ridisegna(); guardaPrimo(); prendiScorta(s);
     if (s.host && !s.host.ha_pin && !chiestoPin) {
       chiestoPin = true;
       Rete.insisti('nuovo_pin', { p_token: memoria.posti[posto].token })
@@ -244,11 +273,22 @@
     }
   }
 
+  // Il brindisi parte solo se questo telefono era in sala d'attesa e vede iniziare la partita: non ricaricando né entrando dopo.
+  // Chi se ne accorge tardi (oltre 10 secondi, ora del server) lo salta, e se il turno va avanti il velo si toglie subito.
+  function brinda(s) {
+    const primaLettura = s.stato === 'gioco' && s.turno === 1 && s.fase === 'lettura';
+    if (!primaLettura) return Brindisi.chiudi();
+    if (stato && stato.stato === 'attesa' && s.ora - stato.ora < 10000) Brindisi.avvia(() => {
+      cambioSchermata = cambioPannello = Date.now(); // un tocco sul velo non deve premere ciò che c'è sotto
+      if (stato && stato.fase === 'lettura' && schermata === 'leggi') Effetti.suona('turno');
+    });
+  }
+
   // ---- classifica degli shottini ----
   // `primo` è undefined finché non si conosce la situazione: chi ricarica non rivede l'annuncio.
   let primo, timerTesta;
   function guardaPrimo() {
-    if (!stato.classifica) return;
+    if (!stato.classifica || senza.attiva()) return; // l'annuncio aspetta che si possa vedere
     const c = stato.classifica[0], ora = c && c.shottini > 0 ? c.id : null;
     if (primo !== undefined && ora && ora !== primo) annuncia(`👑 ${chi(ora).nome} è in testa!`);
     primo = ora;
@@ -284,13 +324,13 @@
   }
 
   function ridisegna() {
-    if (!stato) return;
+    if (!stato || senza.attiva()) return;
     if (ditoGiu) { rimandato = ridisegna; return; }
     const attesa = stato.fase === 'scelta' ? suspense.fino - Date.now() : 0;
     clearTimeout(timerSuspense);
     if (attesa > 0) timerSuspense = setTimeout(ridisegna, attesa + 20);
     const { ora, versione, verdetto_ms, ...visibile } = stato;
-    const f = JSON.stringify([visibile, attesa > 0, votoInCorso, occupato, inRivelazione()]);
+    const f = JSON.stringify([visibile, attesa > 0, votoInCorso, occupato, inRivelazione(), !!stato.host && [reteOk, haScorta()]]);
     if (f === firma) return;
     firma = f;
     const [nome, ...nodi] = disegna(attesa > 0), prima = schermata;
@@ -302,6 +342,7 @@
   // Suoni e coriandoli partono quando si passa a un momento nuovo, mai ricaricando la pagina.
   let avvisoTutti = '';
   function festeggia(prima, nome) {
+    if (Brindisi.aperto()) return;
     const s = stato, v = s.voto, k = s.turno + s.fase;
     if (s.io && s.io.host && v && v.votati >= v.totale) { if (avvisoTutti !== k && prima === nome) Effetti.suona('tutti'); avvisoTutti = k; }
     else if (avvisoTutti === k) avvisoTutti = '';
@@ -387,7 +428,7 @@
     const s = stato;
     if (!s || !s.host) return chiudi();
     const gioco = s.stato === 'gioco', sospeso = inSuspense(), io = s.io;
-    const f = JSON.stringify([s.stato, s.turno, s.fase, s.lettore_id, s.colpevole, s.giocatori, s.host, occupato, sospeso, !!(s.voto && s.voto.votati)]);
+    const f = JSON.stringify([s.stato, s.turno, s.fase, s.lettore_id, s.colpevole, s.giocatori, s.host, occupato, sospeso, reteOk, haScorta(), !!(s.voto && s.voto.votati)]);
     const aperto = vivo === comandi, vecchio = pannello.querySelector('.foglio');
     if (aperto && f === firmaVivo) return;
     const alto = aperto ? vecchio.scrollTop : 0, tasti = () => [...pannello.querySelectorAll('button, select')], fuoco = aperto ? tasti().indexOf(document.activeElement) : -1;
@@ -415,8 +456,12 @@
       Object.entries(hot).map(([k, v]) => h('option', { value: k }, v)));
     if (livello) livello.value = s.host.hot;
 
-    apri('Comandi dell\'host', turno, persone, livello && [h('label', { for: 'hot-partita' }, 'Domande e prove hot'), livello],
-      h('h3', null, 'Stanza'),
+    const scorta = gioco && [h('h3', null, 'Senza internet'), !haScorta() ? h('p', { class: 'nota' }, 'La scorta di domande non è ancora salvata su questo telefono.')
+      : reteOk ? h('p', { class: 'nota' }, 'Scorta pronta su questo telefono. Se internet manca, qui apparirà il pulsante per continuare: non chiudere e non ricaricare la pagina.')
+        : [h('p', { class: 'nota' }, 'Si gioca tutti da questo telefono, votando per alzata di mano.'), bottone('Continua senza internet', () => { chiudi(); clearTimeout(timerSuspense); zitto(); senza.inizia(stato); inLinea(reteOk); }, 'grande')]];
+
+    apri('Comandi dell\'host', !reteOk && scorta, turno, persone, livello && [h('label', { for: 'hot-partita' }, 'Domande e prove hot'), livello],
+      reteOk && scorta, h('h3', null, 'Stanza'),
       inRivelazione() && voce('Mostra il PIN di recupero', () => apri('PIN di recupero', h('p', { class: 'codice numero-pin' }, inRivelazione()), h('p', { class: 'nota' }, 'Serve a riprendere il comando da un altro telefono. Non mostrarlo agli altri.')), 'secondario'),
       gioco && voce('Termina la partita', () => conferma('Terminare la partita?', 'La partita finisce per tutti e non si può riprendere.', 'Sì, termina', () => comanda('termina', {})), 'secondario'),
       voce('Chiudi la stanza', confermaChiusura, 'secondario'));
